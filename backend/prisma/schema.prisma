@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  test_lead
+  tester
+  read_only
+}
+
+enum TestPriority {
+  Low
+  Medium
+  High
+  Critical
+}
+
+enum TestType {
+  Functional
+  Integration
+  Regression
+  Smoke
+  UI
+  API
+}
+
+enum TestStatus {
+  Pass
+  Fail
+  Blocked
+  Skipped
+  Pending
+}
+
+enum ProjectStatus {
+  Active
+  Inactive
+  Archived
+}
+
+model User {
+  id            Int       @id @default(autoincrement())
+  email         String    @unique
+  password      String
+  name          String
+  role          UserRole  @default(tester)
+  avatar        String?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  projectMembers ProjectMember[]
+  testExecutions TestExecution[]
+  assignedTests  TestAssignment[] @relation("TestAssignee")
+  reportedTests  TestAssignment[] @relation("TestReporter")
+  createdTestCases TestCase[] @relation("TestCaseCreator")
+  createdTestSuites TestSuite[]
+  createdProjects Project[] @relation("ProjectCreator")
+
+  @@index([email])
+  @@index([role])
+}
+
+model Project {
+  id          Int           @id @default(autoincrement())
+  name        String
+  description String?
+  version     String        @default("1.0.0")
+  status      ProjectStatus @default(Active)
+  createdBy   Int
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  creator      User            @relation("ProjectCreator", fields: [createdBy], references: [id])
+  members      ProjectMember[]
+  testCases    TestCase[]
+  testSuites   TestSuite[]
+
+  @@index([status])
+  @@index([createdBy])
+}
+
+model ProjectMember {
+  id        Int      @id @default(autoincrement())
+  projectId Int
+  userId    Int
+  role      UserRole @default(tester)
+  joinedAt  DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([projectId])
+  @@index([userId])
+}
+
+model TestCase {
+  id              Int          @id @default(autoincrement())
+  title           String
+  description     String?
+  priority        TestPriority @default(Medium)
+  type            TestType     @default(Functional)
+  preConditions   String?
+  postConditions  String?
+  tags            String?
+  projectId       Int
+  createdBy       Int
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  project    Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  creator    User             @relation("TestCaseCreator", fields: [createdBy], references: [id])
+  steps      TestStep[]
+  suiteCases TestSuiteCase[]
+  executions TestExecution[]
+
+  @@index([projectId])
+  @@index([priority])
+  @@index([type])
+  @@index([createdBy])
+  @@index([title])
+}
+
+model TestStep {
+  id            Int      @id @default(autoincrement())
+  testCaseId    Int
+  stepNumber    Int
+  action        String
+  expectedResult String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  testCase TestCase @relation(fields: [testCaseId], references: [id], onDelete: Cascade)
+
+  @@index([testCaseId])
+}
+
+model TestSuite {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  projectId   Int
+  createdBy   Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project    Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  suiteCases TestSuiteCase[]
+  creator    User             @relation(fields: [createdBy], references: [id])
+
+  @@index([projectId])
+}
+
+model TestSuiteCase {
+  id         Int      @id @default(autoincrement())
+  suiteId    Int
+  caseId     Int
+  addedAt    DateTime @default(now())
+
+  suite    TestSuite @relation(fields: [suiteId], references: [id], onDelete: Cascade)
+  testCase TestCase  @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@unique([suiteId, caseId])
+  @@index([suiteId])
+  @@index([caseId])
+}
+
+model TestExecution {
+  id          Int        @id @default(autoincrement())
+  testCaseId  Int
+  executedBy  Int
+  status      TestStatus @default(Pending)
+  comment     String?
+  attachment  String?
+  defectId    String?
+  executedAt  DateTime   @default(now())
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  testCase   TestCase @relation(fields: [testCaseId], references: [id], onDelete: Cascade)
+  executedByUser User  @relation(fields: [executedBy], references: [id])
+
+  @@index([testCaseId])
+  @@index([executedBy])
+  @@index([status])
+  @@index([executedAt])
+}
+
+model TestAssignment {
+  id          Int      @id @default(autoincrement())
+  testCaseId  Int
+  userId      Int
+  projectId   Int
+  assignedBy  Int
+  assignedAt  DateTime @default(now())
+  status      String   @default("assigned")
+
+  user     User     @relation("TestAssignee", fields: [userId], references: [id], onDelete: Cascade)
+  reporter User     @relation("TestReporter", fields: [assignedBy], references: [id])
+
+  @@unique([testCaseId, userId])
+  @@index([userId])
+  @@index([testCaseId])
+}
